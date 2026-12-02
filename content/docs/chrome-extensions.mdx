@@ -37,21 +37,25 @@ const browser = await puppeteer.launch({
   enableExtensions: true,
 });
 
-const extensionId = await browser.installExtension(pathToExtension);
+const extension = await browser.installExtension(pathToExtension);
+
+console.log(extension.id);
+console.log(extension.name);
+console.log(extension.version);
 ```
 
 #### 列出与卸载
 
-你可以用 `browser.extensions()` 方法列出所有已安装的扩展及其属性。要卸载某个扩展，使用 `browser.uninstallExtension()` 方法。
+你可以用 `browser.extensions()` 方法列出所有已安装的扩展及其属性。要卸载某个扩展，把扩展对象或它的 ID 传给 `browser.uninstallExtension()` 方法。
 
 ```ts
 const extensions = await browser.extensions();
-const extension = extensions.get(extensionId);
+for (const [id, installed] of extensions) {
+  console.log(id, installed.name, installed.version);
+}
 
-console.log(extension?.name);
-console.log(extension?.version);
-
-await browser.uninstallExtension(extensionId);
+// 传入 installExtension() 返回的 Extension 对象，或者它的 ID。
+await browser.uninstallExtension(extension);
 ```
 
 ### 后台上下文
@@ -130,8 +134,7 @@ await browser.close();
 你可以用 `page.triggerExtensionAction()` 方法触发某个页面的默认扩展动作，效果等同于用户点击工具栏上的扩展按钮。
 
 ```ts
-const extensions = await browser.extensions();
-const extension = extensions.get(extensionId);
+const extension = await browser.installExtension(pathToExtension);
 
 // 你可以针对某个页面触发指定扩展的动作。
 await page.triggerExtensionAction(extension);
@@ -143,7 +146,7 @@ await extension.triggerAction(page);
 const popupTarget = await browser.waitForTarget(
   target =>
     target.type() === 'page' &&
-    target.url().includes(extensionId) &&
+    target.url().includes(extension.id) &&
     target.url().endsWith('popup.html'),
 );
 ```
@@ -155,15 +158,13 @@ Content script 会照常注入。用 `browser.newPage()` 和 `page.goto()` 导�
 要在 content script 的上下文里执行代码，可以用 `page.extensionRealms()` 方法找到与该扩展关联的 realm，再调用它的 `evaluate()` 方法。
 
 ```ts
-// 获取扩展 ID
-const extensionId = await browser.installExtension(pathToExtension);
+const extension = await browser.installExtension(pathToExtension);
 
 // 找到扩展的 realm。
 const realms = page.extensionRealms();
 let extensionRealm;
 for (const realm of realms) {
-  const extension = await realm.extension();
-  if (extension?.id === extensionId) {
+  if (realm.extension() === extension) {
     extensionRealm = realm;
     break;
   }
