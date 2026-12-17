@@ -7,7 +7,7 @@ source: https://pptr.dev/guides/page-interactions
 summary:
   - locator 是首选方式，会自动等待元素就绪再执行动作
   - waitForSelector 与 $、$$、$eval、$$eval 属于更底层的 API
-  - 除 CSS 选择器外，还支持 XPath、Text、ARIA、pierce 和 Shadow DOM 组合器
+  - 除 CSS 选择器外，还支持 XPath、Text（含规范化文本）、ARIA、pierce 和 Shadow DOM 组合器
 ---
 
 ## 页面交互
@@ -33,6 +33,7 @@ locator 在点击之前会自动检查下面这些条件：
 - 等待元素变为[可见](https://pptr.dev/api/puppeteer.elementhandle.isvisible)或隐藏。
 - 等待元素变为可用（enabled）。
 - 等待元素在连续两个动画帧里保持 bounding box（包围盒）稳定。
+- 如果点击位置被其他元素遮挡，会重试点击。
 
 #### 填写输入框
 
@@ -167,7 +168,7 @@ await page
 
 #### locator 的超时
 
-默认情况下，locator 继承页面的超时设置。不过也可以给单个 locator 单独设置超时。如果在指定时间内没找到元素，或者前置条件一直没满足，就会抛出 [TimeoutError](https://pptr.dev/api/puppeteer.timeouterror)。
+默认情况下，locator 继承页面的超时设置。不过也可以给单个 locator 单独设置超时。如果在指定时间内没找到元素，或者前置条件一直没满足，就会抛出 [TimeoutError](https://pptr.dev/api/puppeteer.timeouterror)。如果某次尝试失败了（比如点击位置被其他元素遮挡），最后一次失败的错误会包含在 TimeoutError 的 cause（原因）链里。
 
 ```ts
 // 3 秒后超时。
@@ -260,6 +261,19 @@ await page.locator(':scope >>> ::-p-text(Checkout \\(2 items\\))').click();
 // 或者用引号包住，并转义文本中本身含有的引号（'He said: "Hello"'）。
 await page.locator(':scope >>> ::-p-text("He said: \\"Hello\\"")').click();
 ```
+
+##### 规范化文本选择器（`-p-text-normalized`）
+
+Text 选择器会按照元素文本在 DOM 里的原样匹配，包括 HTML 源码里的换行和缩进。规范化文本选择器（normalized text selector）和 Text 选择器工作方式相同，但在匹配之前会把元素文本中每一段连续的空格、制表符和换行折叠成一个空格，因此你可以直接用单个空格来写要匹配的文本。要匹配的文本里连续的空格和制表符也会以同样的方式折叠。其他空白字符不会被折叠，比如不换行空格（`&nbsp;`）。
+
+```ts
+// 点击一个在 HTML 源码里被分成两行的按钮：
+// <button>Place
+//     order</button>
+await page.locator('::-p-text-normalized(Place order)').click();
+```
+
+规范化文本选择器使用 DOM 节点的文本，而不是渲染后的文本。比如，`<br>` 元素不算作空白字符，而且在 `<pre>` 这类会保留空白的元素内部，空白同样会被折叠。
 
 ##### ARIA 选择器（`-p-aria`）
 
